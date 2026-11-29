@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>사진 퍼즐</title>
+<meta name="theme-color" content="#1f1e26">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:#2b2a33;color:#eee;-webkit-user-select:none;user-select:none}
+#app{display:flex;flex-direction:column;height:100%}
+header{min-height:54px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:6px 12px;background:#1f1e26;border-bottom:1px solid #3a3946;flex-shrink:0;overflow-x:auto;scrollbar-width:none}
+header::-webkit-scrollbar{display:none}
+header h1{font-size:16px;font-weight:700;margin-right:6px;white-space:nowrap}
+.btn{background:#3b3a48;color:#eee;border:1px solid #4d4c5c;border-radius:8px;padding:7px 11px;font-size:13px;cursor:pointer;white-space:nowrap;line-height:1.2}
+.btn:hover{background:#49485a}
+.btn.on{background:#5b6cff;border-color:#5b6cff}
+.btn.primary{background:#5b6cff;border-color:#5b6cff;color:#fff}
+.btn.primary:hover{background:#6e7dff}
+select.btn{appearance:none;padding-right:22px;background-image:linear-gradient(45deg,transparent 50%,#aaa 50%),linear-gradient(135deg,#aaa 50%,transparent 50%);background-position:calc(100% - 12px) 50%,calc(100% - 8px) 50%;background-size:4px 4px;background-repeat:no-repeat}
+.stat{margin-left:auto;display:flex;gap:14px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#cfcfe0}
+.stat b{color:#fff}
+#stage{flex:1;position:relative;min-height:0}
+canvas#c{display:block;width:100%;height:100%;touch-action:none;-webkit-touch-callout:none}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(20,20,28,.72);backdrop-filter:blur(4px);padding:16px}
+.overlay[hidden]{display:none}
+.card{background:#fff;color:#222;border-radius:18px;padding:30px 30px 26px;text-align:center;max-width:380px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.card h2{font-size:22px;margin-bottom:8px}
+.card p{font-size:14px;color:#666;line-height:1.6;margin-bottom:18px}
+.drop{border:2px dashed #b9b9c9;border-radius:14px;padding:34px 16px;cursor:pointer;transition:.15s;color:#555;font-size:15px}
+.drop:hover,.drop.over{border-color:#5b6cff;background:#f2f3ff;color:#333}
+.drop .big{font-size:40px;margin-bottom:8px}
+.row{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.card .btn{background:#eef;color:#333;border-color:#dde}
+.card .btn:hover{background:#e2e4ff}
+.card .btn.primary{background:#5b6cff;color:#fff;border-color:#5b6cff}
+.time{font-size:40px;font-weight:800;letter-spacing:1px;margin:6px 0 2px;color:#5b6cff;font-variant-numeric:tabular-nums}
+.hint{font-size:12px;color:#888;margin-top:14px;line-height:1.6}
+.resume{background:#f2f3ff;border:1px solid #d9dcff;border-radius:12px;padding:14px 14px 12px;margin-bottom:14px}
+.resume-t{font-weight:700;font-size:15px;color:#333}
+.resume-d{font-size:13px;color:#666;margin-top:4px}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>🧩 사진 퍼즐</h1>
+  <button class="btn" id="bPhoto">사진 올리기</button>
+  <select class="btn" id="count">
+    <option value="50" selected>50조각</option>
+    <option value="80">80조각</option>
+    <option value="120">120조각</option>
+  </select>
+  <button class="btn on" id="bPreview">미리보기</button>
+  <button class="btn" id="bTidy">정리</button>
+  <button class="btn on" id="bSound">🔊</button>
+  <button class="btn" id="bRestart">다시 섞기</button>
+  <div class="stat"><span>조각 <b id="prog">0 / 0</b></span><span>⏱ <b id="timer">00:00</b></span></div>
+</header>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div class="overlay" id="startOv">
+    <div class="card">
+      <h2>사진 퍼즐</h2>
+      <p>사진을 올리면 톱니 조각으로 잘라드려요.<br>조각을 보드의 제자리 근처에 놓으면 딱 붙고,<br>작업대에서 이웃 조각끼리 맞춰볼 수도 있어요.</p>
+      <div class="resume" id="resumeBox" hidden>
+        <div class="resume-t">진행 중인 퍼즐이 있어요</div>
+        <div class="resume-d" id="resumeInfo"></div>
+        <div class="row" style="margin-top:10px"><button class="btn primary" id="bResume">이어서 하기</button><button class="btn" id="bDiscard">버리고 새로 시작</button></div>
+      </div>
+      <div class="drop" id="drop"><div class="big">📷</div>여기를 눌러 사진 선택<br><small>또는 사진을 끌어다 놓기</small></div>
+      <div class="hint">조각 더블클릭 또는 길게 누르기 → 작업대로 보내기<br>정리 버튼 → 보드 위 미확정 조각을 내리고 작업대 정돈 (붙은 묶음은 유지)<br><span id="ver"></span></div>
+    </div>
+  </div>
+  <div class="overlay" id="doneOv" hidden>
+    <div class="card">
+      <h2>🎉 완성!</h2>
+      <div class="time" id="doneTime">00:00</div>
+      <p id="doneInfo"></p>
+      <div class="row">
+        <button class="btn primary" id="bAgain">같은 사진 다시</button>
+        <button class="btn" id="bNew">새 사진</button>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<input type="file" id="file" accept="image/*">
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const canvas = $('#c'), ctx = canvas.getContext('2d');
+const hitCtx = document.createElement('canvas').getContext('2d');
+const stage = $('#stage');
+const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+const PAD = 12, LABEL = 22, TAB = 0.1, JIT = 0.04, SP = 1.32;
+
+const S = {
+  img: null, imgW: 0, imgH: 0, n: 50,
+  rows: 0, cols: 0, pw: 0, ph: 0, m: 0, board: null, tray: null, W: 0, H: 0,
+  pieces: [], groups: [], eH: [], eV: [],
+  locked: 0, start: 0, base: 0, done: false, doneAt: 0, doneWall: 0, imgBlob: null,
+  preview: true, sound: true,
+};
+
+/* ---------- 유틸 ---------- */
+const rnd = j => (Math.random() * 2 - 1) * j;
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
+const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+const rectsHit = (a, b, pad = 0) => !(a.x1 - pad >= b.x2 || a.x2 + pad <= b.x1 || a.y1 - pad >= b.y2 || a.y2 + pad <= b.y1);
+
+/* ---------- 저장 (IndexedDB) ---------- */
+const elapsed = () => S.base + (Date.now() - S.start);
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('photo-puzzle', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbSet(k, v) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+async function idbGet(k) { const db = await idb(); return new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbDel(k) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+function serialize() {
+  const groups = S.groups.map(g => {
+    const t = !g.locked && inTray(g), ref = t ? S.tray : S.board;
+    return { t, locked: g.locked, fx: (g.x - ref.x) / S.pw, fy: (g.y - ref.y) / S.ph, p: g.pieces.map(p => [p.r, p.c]) };
+  });
+  return { v: 1, savedAt: Date.now(), img: S.imgBlob, imgW: S.imgW, imgH: S.imgH, n: S.n, rows: S.rows, cols: S.cols, eH: S.eH, eV: S.eV, groups, elapsed: elapsed(), locked: S.locked };
+}
+let saveTimer = null;
+function scheduleSave(now) {
+  if (!S.img || S.done) return;
+  clearTimeout(saveTimer);
+  const run = () => idbSet('current', serialize()).catch(() => {});
+  if (now) run(); else saveTimer = setTimeout(run, 400);
+}
+const clearSave = () => idbDel('current').catch(() => {});
+function blobToCanvas(blob) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => { const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext('2d').drawImage(im, 0, 0); URL.revokeObjectURL(url); res(cv); };
+    im.onerror = rej; im.src = url;
+  });
+}
+async function restoreGame(d) {
+  S.img = await blobToCanvas(d.img); S.imgBlob = d.img; S.imgW = d.imgW; S.imgH = d.imgH;
+  S.n = d.n; $('#count').value = String(d.n);
+  sizeCanvas();
+  S.rows = d.rows; S.cols = d.cols; S.eH = d.eH; S.eV = d.eV;
+  layout(); buildPieces();
+  const byRC = new Map(S.pieces.map(p => [p.r + ',' + p.c, p]));
+  S.groups = d.groups.map(sg => {
+    const g = { x: 0, y: 0, pieces: sg.p.map(([r, c]) => byRC.get(r + ',' + c)).filter(Boolean), locked: sg.locked };
+    for (const p of g.pieces) p.group = g;
+    if (g.locked) { g.x = S.board.x; g.y = S.board.y; }
+    else { const ref = sg.t ? S.tray : S.board; g.x = ref.x + sg.fx * S.pw; g.y = ref.y + sg.fy * S.ph; clampGroup(g); }
+    return g;
+  }).filter(g => g.pieces.length);
+  S.locked = S.groups.filter(g => g.locked).reduce((a, g) => a + g.pieces.length, 0);
+  S.done = false; S.base = d.elapsed || 0; S.start = Date.now();
+  $('#startOv').hidden = true; $('#doneOv').hidden = true;
+  updateStat();
+}
+async function checkSaved() {
+  try {
+    const d = await idbGet('current');
+    if (!d || !d.img || !d.groups) return;
+    const total = d.rows * d.cols;
+    $('#resumeInfo').textContent = `${total}조각 · ${d.locked} / ${total} 맞춤 · ${fmt(d.elapsed || 0)} 경과`;
+    $('#resumeBox').hidden = false;
+    $('#bResume').onclick = () => restoreGame(d).catch(() => { $('#resumeBox').hidden = true; clearSave(); });
+    $('#bDiscard').onclick = () => { $('#resumeBox').hidden = true; clearSave(); };
+  } catch (e) {}
+}
+
+/* ---------- 사운드 ---------- */
+let actx = null;
+function beep(f0, f1, dur = 0.08, vol = 0.15, delay = 0) {
+  if (!S.sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime + delay;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+const sndSnap = () => beep(700, 420, 0.07, 0.12);
+const sndLock = () => { beep(600, 900, 0.08, 0.14); beep(900, 1200, 0.08, 0.1, 0.06); };
+const sndDone = () => [523, 659, 784, 1047].forEach((f, i) => beep(f, f, 0.18, 0.14, i * 0.12));
+
+/* ---------- 이미지 로드 ---------- */
+function loadFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const url = URL.createObjectURL(file);
+  const im = new Image();
+  im.onload = () => {
+    const max = 1600;
+    let w = im.naturalWidth, h = im.naturalHeight;
+    const k = Math.min(1, max / Math.max(w, h));
+    w = Math.round(w * k); h = Math.round(h * k);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(im, 0, 0, w, h);
+    S.img = cv; S.imgW = w; S.imgH = h; S.imgBlob = null;
+    URL.revokeObjectURL(url);
+    newGame();
+    cv.toBlob(b => { S.imgBlob = b; scheduleSave(true); }, 'image/jpeg', 0.88);
+  };
+  im.src = url;
+}
+
+/* ---------- 레이아웃 ---------- */
+function sizeCanvas() {
+  const r = stage.getBoundingClientRect();
+  S.W = Math.max(200, r.width); S.H = Math.max(200, r.height);
+  canvas.width = Math.round(S.W * dpr); canvas.height = Math.round(S.H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function layout() {
+  const ar = S.imgW / S.imgH, total = S.rows * S.cols;
+  const fits = bw => {
+    const bh = bw / ar, pw = bw / S.cols, ph = bh / S.rows;
+    const perRow = Math.floor((S.W - 2 * PAD) / (pw * SP));
+    if (perRow < 1) return false;
+    const trows = Math.ceil(total / perRow);
+    return bh + trows * ph * SP + LABEL + 4 * PAD <= S.H;
+  };
+  let bw = S.W - 2 * PAD;
+  while (!fits(bw) && bw > 60) bw *= 0.97;
+  const bh = bw / ar;
+  S.pw = bw / S.cols; S.ph = bh / S.rows;
+  S.m = 0.32 * Math.max(S.pw, S.ph);
+  S.board = { x: (S.W - bw) / 2, y: PAD, w: bw, h: bh };
+  const ty = S.board.y + bh + PAD + LABEL;
+  S.tray = { x: PAD, y: ty, w: S.W - 2 * PAD, h: Math.max(S.ph * 1.3, S.H - ty - PAD) };
+}
+
+/* ---------- 조각 모양 ---------- */
+const mkEdge = () => ({ flip: Math.random() < 0.5 ? 1 : -1, a: rnd(JIT), b: rnd(JIT), c: rnd(JIT), d: rnd(JIT), e: rnd(JIT) });
+function edgePts(e, horiz, fixed, from, len, depth) {
+  const t = TAB, l = v => from + v * len, w = v => fixed + v * depth * e.flip;
+  const raw = [[0, 0], [0.2, e.a], [0.5 + e.b + e.d, -t + e.c], [0.5 - t + e.b, t + e.c], [0.5 - 2 * t + e.b - e.d, 3 * t + e.c],
+    [0.5 + 2 * t + e.b - e.d, 3 * t + e.c], [0.5 + t + e.b, t + e.c], [0.5 + e.b + e.d, -t + e.c], [0.8, e.e], [1, 0]];
+  return raw.map(([u, v]) => horiz ? [l(u), w(v)] : [w(v), l(u)]);
+}
+function addCurve(p, pts, rev, ox, oy) {
+  const P = rev ? [...pts].reverse() : pts;
+  for (let i = 1; i < 10; i += 3) p.bezierCurveTo(P[i][0] - ox, P[i][1] - oy, P[i + 1][0] - ox, P[i + 1][1] - oy, P[i + 2][0] - ox, P[i + 2][1] - oy);
+}
+function piecePath(r, c) {
+  const { pw, ph, m, rows, cols, eH, eV } = S;
+  const ox = c * pw - m, oy = r * ph - m;
+  const p = new Path2D();
+  p.moveTo(c * pw - ox, r * ph - oy);
+  if (r === 0) p.lineTo((c + 1) * pw - ox, r * ph - oy); else addCurve(p, edgePts(eH[r - 1][c], true, r * ph, c * pw, pw, ph), false, ox, oy);
+  if (c === cols - 1) p.lineTo((c + 1) * pw - ox, (r + 1) * ph - oy); else addCurve(p, edgePts(eV[r][c], false, (c + 1) * pw, r * ph, ph, pw), false, ox, oy);
+  if (r === rows - 1) p.lineTo(c * pw - ox, (r + 1) * ph - oy); else addCurve(p, edgePts(eH[r][c], true, (r + 1) * ph, c * pw, pw, ph), true, ox, oy);
+  if (c === 0) p.lineTo(c * pw - ox, r * ph - oy); else addCurve(p, edgePts(eV[r][c - 1], false, c * pw, r * ph, ph, pw), true, ox, oy);
+  p.closePath();
+  return p;
+}
+function renderPiece(pc) {
+  const { pw, ph, m, board } = S;
+  const cw = pw + 2 * m, ch = ph + 2 * m;
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(cw * dpr); cv.height = Math.ceil(ch * dpr);
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  g.save(); g.clip(pc.path);
+  g.drawImage(S.img, m - pc.c * pw, m - pc.r * ph, board.w, board.h);
+  g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.28)'; g.stroke(pc.path);
+  g.lineWidth = 1.5; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke(pc.path);
+  g.restore();
+  pc.canvas = cv;
+}
+function buildPieces() {
+  S.pieces = [];
+  for (let r = 0; r < S.rows; r++) for (let c = 0; c < S.cols; c++) {
+    const pc = { r, c, path: piecePath(r, c), canvas: null, group: null };
+    renderPiece(pc); S.pieces.push(pc);
+  }
+  buildOutline();
+}
+function rebuildPieceArt() { for (const pc of S.pieces) { pc.path = piecePath(pc.r, pc.c); renderPiece(pc); } buildOutline(); }
+function buildOutline() {
+  const { pw, ph, m, board } = S;
+  const cv = document.createElement("canvas");
+  cv.width = Math.ceil((board.w + 2 * m) * dpr); cv.height = Math.ceil((board.h + 2 * m) * dpr);
+  const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  g.lineJoin = "round";
+  for (const pc of S.pieces) {
+    g.save(); g.translate(pc.c * pw, pc.r * ph);
+    g.lineWidth = 2.2; g.strokeStyle = "rgba(255,255,255,.45)"; g.stroke(pc.path);
+    g.lineWidth = 1; g.strokeStyle = "rgba(60,50,40,.42)"; g.stroke(pc.path);
+    g.restore();
+  }
+  S.outline = cv;
+}
+
+/* ---------- 그룹 ---------- */
+function gBox(g) {
+  let minC = 1e9, maxC = -1, minR = 1e9, maxR = -1;
+  for (const p of g.pieces) { minC = Math.min(minC, p.c); maxC = Math.max(maxC, p.c); minR = Math.min(minR, p.r); maxR = Math.max(maxR, p.r); }
+  return { x1: g.x + minC * S.pw, y1: g.y + minR * S.ph, x2: g.x + (maxC + 1) * S.pw, y2: g.y + (maxR + 1) * S.ph };
+}
+function clampGroup(g, rect) {
+  const b = gBox(g), R = rect || { x: 0, y: 0, w: S.W, h: S.H };
+  let dx = 0, dy = 0;
+  if (b.x1 < R.x) dx = R.x - b.x1; else if (b.x2 > R.x + R.w) dx = R.x + R.w - b.x2;
+  if (b.y1 < R.y) dy = R.y - b.y1; else if (b.y2 > R.y + R.h) dy = R.y + R.h - b.y2;
+  g.x += dx; g.y += dy;
+}
+const inTray = g => { const b = gBox(g); return (b.y1 + b.y2) / 2 >= S.tray.y - LABEL / 2; };
+function adjacent(g1, g2) {
+  const set = new Set(g2.pieces.map(p => p.r + ',' + p.c));
+  for (const p of g1.pieces) if (set.has((p.r + 1) + ',' + p.c) || set.has((p.r - 1) + ',' + p.c) || set.has(p.r + ',' + (p.c + 1)) || set.has(p.r + ',' + (p.c - 1))) return true;
+  return false;
+}
+function toTop(g) { const i = S.groups.indexOf(g); if (i >= 0) { S.groups.splice(i, 1); S.groups.push(g); } }
+
+function placeFree(g, obstacles) {
+  const T = S.tray, b = gBox(g), bw = b.x2 - b.x1, bh = b.y2 - b.y1;
+  const sx = S.pw / 2, sy = S.ph / 2;
+  for (let y = T.y + PAD / 2; y + bh <= T.y + T.h; y += sy) for (let x = T.x; x + bw <= T.x + T.w; x += sx) {
+    const cand = { x1: x, y1: y, x2: x + bw, y2: y + bh };
+    if (!obstacles.some(o => rectsHit(cand, o, -S.m * 0.4))) { g.x += x - b.x1; g.y += y - b.y1; return; }
+  }
+  g.x += T.x - b.x1; g.y += T.y - b.y1; // 자리가 없으면 작업대 원점
+}
+function tidy(initial) {
+  const unlocked = S.groups.filter(g => !g.locked);
+  const multis = unlocked.filter(g => g.pieces.length > 1), singles = unlocked.filter(g => g.pieces.length === 1);
+  const obstacles = [];
+  for (const g of multis) {
+    if (inTray(g)) clampGroup(g, S.tray); else placeFree(g, obstacles);
+    obstacles.push(gBox(g));
+  }
+  const T = S.tray, stepX = S.pw * SP, stepY = S.ph * SP, cells = [];
+  for (let y = T.y + PAD / 2; y + S.ph <= T.y + T.h + 0.01; y += stepY) for (let x = T.x + S.m * 0.3; x + S.pw <= T.x + T.w + 0.01; x += stepX) cells.push([x, y]);
+  if (!cells.length) cells.push([T.x, T.y]);
+  const free = cells.filter(([x, y]) => !obstacles.some(o => rectsHit({ x1: x, y1: y, x2: x + S.pw, y2: y + S.ph }, o, -S.m * 0.4)));
+  singles.forEach((g, i) => {
+    const cell = i < free.length ? free[i] : cells[(i - free.length) % cells.length];
+    const p = g.pieces[0];
+    g.x = cell[0] - p.c * S.pw; g.y = cell[1] - p.r * S.ph;
+  });
+  if (!initial) { sndSnap(); scheduleSave(); }
+}
+
+/* ---------- 게임 ---------- */
+function newGame() {
+  sizeCanvas();
+  const ar = S.imgW / S.imgH;
+  S.cols = Math.max(2, Math.round(Math.sqrt(S.n * ar)));
+  S.rows = Math.max(2, Math.round(S.n / S.cols));
+  while (S.rows * S.cols < S.n) { if (S.cols / S.rows < ar) S.cols++; else S.rows++; } // 선택한 개수 이상 보장
+  S.eH = Array.from({ length: S.rows - 1 }, () => Array.from({ length: S.cols }, mkEdge));
+  S.eV = Array.from({ length: S.rows }, () => Array.from({ length: S.cols - 1 }, mkEdge));
+  layout(); buildPieces();
+  S.groups = shuffle(S.pieces.map(p => { const g = { x: 0, y: 0, pieces: [p], locked: false }; p.group = g; return g; }));
+  tidy(true);
+  S.locked = 0; S.done = false; S.base = 0; S.start = Date.now();
+  $('#startOv').hidden = true; $('#doneOv').hidden = true; $('#resumeBox').hidden = true;
+  updateStat(); scheduleSave(true);
+}
+function updateStat() {
+  $('#prog').textContent = `${S.locked} / ${S.pieces.length}`;
+  $('#timer').textContent = fmt(S.done ? S.doneAt : elapsed());
+}
+function drop(g) {
+  const thr = 0.25 * Math.min(S.pw, S.ph), mthr = 0.16 * Math.min(S.pw, S.ph), B = S.board;
+  if (Math.abs(g.x - B.x) < thr && Math.abs(g.y - B.y) < thr) {
+    g.x = B.x; g.y = B.y; g.locked = true; S.locked += g.pieces.length;
+    sndLock(); updateStat();
+    if (S.locked === S.pieces.length) finish(); else scheduleSave();
+    return;
+  }
+  let merged = true;
+  while (merged) {
+    merged = false;
+    for (const g2 of S.groups) {
+      if (g2 === g || g2.locked) continue;
+      if (Math.abs(g2.x - g.x) < mthr && Math.abs(g2.y - g.y) < mthr && adjacent(g, g2)) {
+        g.x = g2.x; g.y = g2.y;
+        for (const p of g2.pieces) { p.group = g; g.pieces.push(p); }
+        S.groups.splice(S.groups.indexOf(g2), 1);
+        merged = true; sndSnap(); break;
+      }
+    }
+  }
+  clampGroup(g); scheduleSave();
+}
+function sendToTray(g) {
+  if (g.locked) return;
+  const obstacles = S.groups.filter(o => o !== g && !o.locked && inTray(o)).map(gBox);
+  placeFree(g, obstacles); clampGroup(g); sndSnap(); scheduleSave();
+}
+function finish() {
+  S.done = true; S.doneAt = elapsed(); S.doneWall = Date.now(); sndDone(); updateStat();
+  clearTimeout(saveTimer); clearSave();
+  setTimeout(() => {
+    $('#doneTime').textContent = fmt(S.doneAt);
+    $('#doneInfo').textContent = `${S.pieces.length}조각 (${S.cols}×${S.rows})`;
+    $('#doneOv').hidden = false;
+  }, 1300);
+}
+
+/* ---------- 렌더 ---------- */
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function render() {
+  requestAnimationFrame(render);
+  if (!S.img) return;
+  const { W, H, board: B, tray: T, pw, ph, m } = S;
+  ctx.clearRect(0, 0, W, H);
+  // 작업대
+  roundRect(T.x, T.y - LABEL, T.w, T.h + LABEL, 12); ctx.fillStyle = '#35343f'; ctx.fill();
+  ctx.fillStyle = '#8f8ea3'; ctx.font = '12px -apple-system,sans-serif'; ctx.textBaseline = 'middle';
+  ctx.fillText('작업대  ·  이웃 조각을 가까이 놓으면 붙어요', T.x + 12, T.y - LABEL / 2);
+  // 보드
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#efe9dc'; ctx.fillRect(B.x, B.y, B.w, B.h); ctx.restore();
+  if (S.preview && !S.done) { ctx.globalAlpha = 0.22; ctx.drawImage(S.img, B.x, B.y, B.w, B.h); ctx.globalAlpha = 1; }
+  if (S.outline && !S.done) ctx.drawImage(S.outline, B.x - m, B.y - m, B.w + 2 * m, B.h + 2 * m);
+  ctx.strokeStyle = '#b9b2a4'; ctx.lineWidth = 1; ctx.strokeRect(B.x + .5, B.y + .5, B.w - 1, B.h - 1);
+  // 조각: 고정 → 미확정
+  const draw = (g, alpha) => { ctx.globalAlpha = alpha; for (const p of g.pieces) ctx.drawImage(p.canvas, g.x + p.c * pw - m, g.y + p.r * ph - m, pw + 2 * m, ph + 2 * m); };
+  for (const g of S.groups) if (g.locked) draw(g, 1);
+  for (const g of S.groups) if (!g.locked) {
+    const b = gBox(g), cy = (b.y1 + b.y2) / 2, cx = (b.x1 + b.x2) / 2;
+    const onBoard = cx > B.x && cx < B.x + B.w && cy > B.y && cy < B.y + B.h;
+    if (g === dragging) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6; draw(g, 1); ctx.restore(); }
+    else draw(g, onBoard ? 0.72 : 1);
+  }
+  ctx.globalAlpha = 1;
+  if (S.done) {
+    const a = Math.min(1, (Date.now() - S.doneWall) / 900);
+    ctx.globalAlpha = a; ctx.drawImage(S.img, B.x, B.y, B.w, B.h); ctx.globalAlpha = 1;
+  }
+}
+
+/* ---------- 입력 ---------- */
+let dragging = null, dragOff = null, downPt = null, moved = false, pressTimer = null, lastTap = { t: 0, g: null };
+function hitTest(x, y) {
+  const { pw, ph, m } = S;
+  for (let i = S.groups.length - 1; i >= 0; i--) {
+    const g = S.groups[i]; if (g.locked) continue;
+    for (const p of g.pieces) {
+      const lx = x - (g.x + p.c * pw - m), ly = y - (g.y + p.r * ph - m);
+      if (lx < 0 || ly < 0 || lx > pw + 2 * m || ly > ph + 2 * m) continue;
+      if (hitCtx.isPointInPath(p.path, lx, ly)) return g;
+    }
+  }
+  return null;
+}
+const pt = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+canvas.addEventListener('pointerdown', e => {
+  if (!S.img || S.done) return;
+  const [x, y] = pt(e); const g = hitTest(x, y);
+  if (!g) return;
+  canvas.setPointerCapture(e.pointerId);
+  const now = Date.now();
+  if (lastTap.g === g && now - lastTap.t < 340) { lastTap = { t: 0, g: null }; sendToTray(g); return; }
+  lastTap = { t: now, g };
+  dragging = g; dragOff = [x - g.x, y - g.y]; downPt = [x, y]; moved = false; toTop(g);
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(() => { if (dragging === g && !moved) { dragging = null; sendToTray(g); } }, 560);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const [x, y] = pt(e);
+  if (!moved && Math.hypot(x - downPt[0], y - downPt[1]) > 6) { moved = true; clearTimeout(pressTimer); }
+  if (moved) { dragging.x = x - dragOff[0]; dragging.y = y - dragOff[1]; }
+});
+const up = e => {
+  clearTimeout(pressTimer);
+  if (!dragging) return;
+  const g = dragging; dragging = null;
+  if (moved) drop(g);
+};
+canvas.addEventListener('pointerup', up);
+canvas.addEventListener('pointercancel', up);
+
+/* ---------- 리사이즈 ---------- */
+let rsTimer = null;
+function relayout() {
+  if (!S.img) { sizeCanvas(); return; }
+  const oldB = S.board, oldT = S.tray, opw = S.pw, oph = S.ph;
+  const rel = S.groups.map(g => { const t = inTray(g); const ref = t ? oldT : oldB; return { g, t, fx: (g.x - ref.x) / opw, fy: (g.y - ref.y) / oph }; });
+  sizeCanvas(); layout(); rebuildPieceArt();
+  for (const { g, t, fx, fy } of rel) {
+    if (g.locked) { g.x = S.board.x; g.y = S.board.y; continue; }
+    const ref = t ? S.tray : S.board; g.x = ref.x + fx * S.pw; g.y = ref.y + fy * S.ph; clampGroup(g);
+  }
+}
+new ResizeObserver(() => { clearTimeout(rsTimer); rsTimer = setTimeout(relayout, 120); }).observe(stage);
+
+/* ---------- 버튼 ---------- */
+const fileIn = $('#file');
+$('#bPhoto').onclick = () => fileIn.click();
+$('#drop').onclick = () => fileIn.click();
+$('#bNew').onclick = () => fileIn.click();
+fileIn.onchange = () => { loadFile(fileIn.files[0]); fileIn.value = ''; };
+$('#count').onchange = e => { S.n = +e.target.value; if (S.img) newGame(); };
+$('#bPreview').onclick = e => { S.preview = !S.preview; e.currentTarget.classList.toggle('on', S.preview); };
+$('#bSound').onclick = e => { S.sound = !S.sound; e.currentTarget.classList.toggle('on', S.sound); e.currentTarget.textContent = S.sound ? '🔊' : '🔇'; };
+$('#bTidy').onclick = () => { if (S.img && !S.done) tidy(false); };
+$('#bRestart').onclick = () => { if (S.img) newGame(); };
+$('#bAgain').onclick = () => newGame();
+['dragenter', 'dragover'].forEach(t => window.addEventListener(t, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => window.addEventListener(t, e => { e.preventDefault(); $('#drop').classList.remove('over'); }));
+window.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+setInterval(() => { if (S.img && !S.done) updateStat(); }, 500);
+document.addEventListener('visibilitychange', () => {
+  if (!S.img || S.done) return;
+  if (document.hidden) { S.base = elapsed(); S.start = Date.now(); clearTimeout(saveTimer); scheduleSave(true); }
+  else S.start = Date.now();
+});
+window.addEventListener('pagehide', () => { if (S.img && !S.done) { clearTimeout(saveTimer); scheduleSave(true); } });
+checkSaved();
+const VERSION = "2026-11-29 v2";
+document.getElementById("ver").textContent = "버전 " + VERSION;
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+sizeCanvas(); render(); window.__puzzle = S;
+})();
+</script>
+</body>
+</html>
